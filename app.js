@@ -1,4 +1,4 @@
-import { LOOKBOOK_GARMENTS, validateImageMeta, validateTryOnPayload, pollTryOnJob } from './engine/clothsyClient.js';
+import { LOOKBOOK_GARMENTS, validateImageMeta, validateTryOnPayload, buildTryOnPayload, pollTryOnJob } from './engine/clothsyClient.js';
 
 const state = {
   selectedGarmentId: LOOKBOOK_GARMENTS[0].id,
@@ -146,18 +146,22 @@ function renderStudio() {
   $('runTryOnBtn').disabled = !state.consentChecked || state.busy;
 }
 
+async function uploadImageToProxy(proxyBase, file) {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${proxyBase}/api/images`, { method: 'POST', body: form });
+  const data = await res.json();
+  if (!res.ok || !data.id) throw new Error(data.error || `Image upload HTTP ${res.status}`);
+  return data.id;
+}
+
 async function runTryOn() {
   const g = activeGarment();
   const proxyBase = $('proxyEndpoint').value.trim().replace(/\/+$/, '');
-  const payload = {
-    personImageId: state.personFile ? 'img_uploaded_local' : 'img_studio_model_01',
-    garmentImageId: `img_garment_${g.id}`,
-    category: g.category,
-    consent: state.consentChecked,
-  };
-  const check = validateTryOnPayload(payload);
-  if (!check.ok) {
-    logTelemetry('ERROR', `[${check.code}] ${check.error}`);
+  const garmentUrlInput = $('garmentUrlInput')?.value.trim();
+
+  if (!state.consentChecked) {
+    logTelemetry('ERROR', '[CONSENT_REQUIRED] Explicit adult consent (consent: true) is required.');
     return;
   }
 
@@ -167,22 +171,51 @@ async function runTryOn() {
 
   try {
     if (!proxyBase) {
-      // Zero-key showcase simulation following exact Clothsy async job protocol
+      const demoPayload = buildTryOnPayload({
+        personImageId: 'img_shopper_demo01',
+        garmentUrl: garmentUrlInput || `https://ateliervton.demo/garments/${g.id}.jpg`,
+        title: g.name,
+        consent: state.consentChecked,
+      });
+      const check = validateTryOnPayload(demoPayload);
+      if (!check.ok) throw new Error(`[${check.code}] ${check.error}`);
       logTelemetry('UPLOADING', 'POST /api/images -> HTTP 201 { "id": "img_shopper_demo01" }');
-      await new Promise(r => setTimeout(r, 350));
-      logTelemetry('PENDING', `POST /api/tryons (consent: true, garment: ${g.id}) -> HTTP 202 { "id": "tryon_demo88", "status": "pending" }`);
-      await new Promise(r => setTimeout(r, 450));
+      await new Promise(r => setTimeout(r, 320));
+      logTelemetry('PENDING', `POST /api/tryons (Idempotency-Key, consent: true, title: "${g.name}") -> HTTP 202 { "id": "tryon_demo88", "status": "pending" }`);
+      await new Promise(r => setTimeout(r, 420));
       logTelemetry('POLLING', 'GET /api/tryons/tryon_demo88 (tick 1) -> { "status": "processing" }');
-      await new Promise(r => setTimeout(r, 450));
+      await new Promise(r => setTimeout(r, 420));
       logTelemetry('SUCCESS', 'GET /api/tryons/tryon_demo88 (tick 2) -> { "status": "success", "resultUrl": "showcase://rendered" }');
       updateSplit(30);
       $('splitRange').value = '30';
     } else {
-      logTelemetry('UPLOADING', `POST ${proxyBase}/api/tryons (consent: true)...`);
+      let personImageId = null;
+      if (state.personFile) {
+        logTelemetry('UPLOADING', `POST ${proxyBase}/api/images (${state.personFile.name})...`);
+        personImageId = await uploadImageToProxy(proxyBase, state.personFile);
+        logTelemetry('UPLOADED', `HTTP 201 -> person.imageId = ${personImageId}`);
+      } else {
+        throw new Error('Please upload a shopper portrait (JPEG/PNG <= 4MB) when using Live Proxy Mode.');
+      }
+      if (!garmentUrlInput) {
+        throw new Error('Please enter a public HTTPS garment image URL when using Live Proxy Mode.');
+      }
+
+      const livePayload = buildTryOnPayload({
+        personImageId,
+        garmentUrl: garmentUrlInput,
+        title: g.name,
+        consent: state.consentChecked,
+      });
+      const check = validateTryOnPayload(livePayload);
+      if (!check.ok) throw new Error(`[${check.code}] ${check.error}`);
+
+      const idemKey = crypto.randomUUID ? crypto.randomUUID() : `idem_${Date.now()}`;
+      logTelemetry('PENDING', `POST ${proxyBase}/api/tryons (Idempotency-Key: ${idemKey.slice(0, 8)}..., consent: true)...`);
       const createRes = await fetch(`${proxyBase}/api/tryons`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+        body: JSON.stringify(livePayload),
       });
       const created = await createRes.json();
       if (!createRes.ok) throw new Error(created.error || `HTTP ${createRes.status}`);

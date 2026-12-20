@@ -5,7 +5,7 @@ const UPSTREAM = 'https://api.clothsyai.fabricvton.com/api/v1';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
 };
 
 function jsonResp(data, status = 200) {
@@ -41,15 +41,22 @@ export default {
       return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
     }
 
-    // 2. POST /api/tryons -> enforces explicit consent: true before forwarding
+    // 2. POST /api/tryons -> enforces explicit consent: true + official Clothsy person/garment schema + Idempotency-Key
     if (request.method === 'POST' && url.pathname === '/api/tryons') {
       const body = await request.json().catch(() => null);
       if (!body || body.consent !== true) {
         return jsonResp({ error: 'Explicit adult consent (consent: true) is required.', code: 'CONSENT_REQUIRED' }, 400);
       }
+      if (!body.person?.imageId && !body.person?.url) {
+        return jsonResp({ error: 'person.imageId or person.url is required.', code: 'MISSING_PERSON_IMAGE' }, 400);
+      }
+      if (!body.garment?.imageId && !body.garment?.url) {
+        return jsonResp({ error: 'garment.imageId or garment.url is required.', code: 'MISSING_GARMENT_IMAGE' }, 400);
+      }
+      const idemKey = request.headers.get('idempotency-key') || crypto.randomUUID();
       const upstream = await fetch(`${UPSTREAM}/tryons`, {
         method: 'POST',
-        headers: { ...authHeader, 'Content-Type': 'application/json' },
+        headers: { ...authHeader, 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
         body: JSON.stringify(body),
       });
       return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });

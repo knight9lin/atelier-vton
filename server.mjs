@@ -1,5 +1,6 @@
 // Zero-dependency local Node.js server + secure Clothsy AI proxy (set CLOTHSY_API_KEY in env)
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,13 +49,17 @@ const server = http.createServer(async (req, res) => {
         if (body.consent !== true) {
           return sendJson(res, 400, { error: 'Explicit adult consent (consent: true) is required.', code: 'CONSENT_REQUIRED' });
         }
+        if ((!body.person?.imageId && !body.person?.url) || (!body.garment?.imageId && !body.garment?.url)) {
+          return sendJson(res, 400, { error: 'Both person and garment imageId/url fields are required.', code: 'INVALID_PAYLOAD' });
+        }
+        const idemKey = req.headers['idempotency-key'] || crypto.randomUUID();
         const up = await fetch(`${UPSTREAM}/tryons`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': String(idemKey) },
           body: JSON.stringify(body),
         });
         const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        res.writeHead(up.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
         return res.end(text);
       }
 

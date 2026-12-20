@@ -20,13 +20,24 @@ export function validateTryOnPayload(payload) {
   if (!payload || payload.consent !== true) {
     return { ok: false, code: 'CONSENT_REQUIRED', error: 'Explicit adult participant consent (consent: true) is required before virtual try-on.' };
   }
-  if (!payload.personImage && !payload.personImageId) {
-    return { ok: false, code: 'MISSING_PERSON_IMAGE', error: 'A shopper photo URL or uploaded Clothsy image ID is required.' };
+  const hasPerson = Boolean(payload.person && (payload.person.imageId || payload.person.url));
+  const hasGarment = Boolean(payload.garment && (payload.garment.imageId || payload.garment.url));
+  if (!hasPerson) {
+    return { ok: false, code: 'MISSING_PERSON_IMAGE', error: 'payload.person.imageId or payload.person.url is required.' };
   }
-  if (!payload.garmentImage && !payload.garmentImageId) {
-    return { ok: false, code: 'MISSING_GARMENT_IMAGE', error: 'A garment image URL or uploaded Clothsy image ID is required.' };
+  if (!hasGarment) {
+    return { ok: false, code: 'MISSING_GARMENT_IMAGE', error: 'payload.garment.imageId or payload.garment.url is required.' };
   }
   return { ok: true };
+}
+
+export function buildTryOnPayload({ personImageId, personUrl, garmentImageId, garmentUrl, title, consent }) {
+  return {
+    person: personImageId ? { imageId: personImageId } : { url: personUrl },
+    garment: garmentImageId ? { imageId: garmentImageId } : { url: garmentUrl },
+    ...(title ? { title } : {}),
+    consent: Boolean(consent),
+  };
 }
 
 export async function pollTryOnJob(fetchJobFn, jobId, { intervalMs = CLOTHSY_LIMITS.pollIntervalMs, maxAttempts = CLOTHSY_LIMITS.maxPollAttempts, onTick } = {}) {

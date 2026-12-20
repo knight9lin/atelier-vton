@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateImageMeta, validateTryOnPayload, pollTryOnJob } from '../engine/clothsyClient.js';
+import { validateImageMeta, validateTryOnPayload, buildTryOnPayload, pollTryOnJob } from '../engine/clothsyClient.js';
 
 test('Image validator enforces JPEG/PNG MIME and <= 4 MB Clothsy limit', () => {
   assert.equal(validateImageMeta({ type: 'image/jpeg', sizeBytes: 1024 * 500 }).ok, true);
@@ -9,13 +9,29 @@ test('Image validator enforces JPEG/PNG MIME and <= 4 MB Clothsy limit', () => {
   assert.equal(validateImageMeta({ type: 'image/jpeg', sizeBytes: 5 * 1024 * 1024 }).code, 'FILE_TOO_LARGE');
 });
 
-test('Try-on validator strictly enforces explicit adult consent: true', () => {
-  const noConsent = validateTryOnPayload({ personImage: 'https://a.test/p.jpg', garmentImage: 'https://a.test/g.jpg', consent: false });
+test('Try-on validator strictly enforces official Clothsy nested person/garment schema and consent: true', () => {
+  const noConsent = validateTryOnPayload(buildTryOnPayload({
+    personImageId: 'img_1',
+    garmentUrl: 'https://shop.example/coat.jpg',
+    title: 'Wool Trench',
+    consent: false,
+  }));
   assert.equal(noConsent.ok, false);
   assert.equal(noConsent.code, 'CONSENT_REQUIRED');
 
-  const ok = validateTryOnPayload({ personImageId: 'img_1', garmentImageId: 'img_2', consent: true });
-  assert.equal(ok.ok, true);
+  const okPayload = buildTryOnPayload({
+    personImageId: 'img_1',
+    garmentUrl: 'https://shop.example/coat.jpg',
+    title: 'Wool Trench',
+    consent: true,
+  });
+  assert.deepEqual(okPayload, {
+    person: { imageId: 'img_1' },
+    garment: { url: 'https://shop.example/coat.jpg' },
+    title: 'Wool Trench',
+    consent: true,
+  });
+  assert.equal(validateTryOnPayload(okPayload).ok, true);
 });
 
 test('Async Clothsy try-on poller transitions pending -> processing -> success cleanly', async () => {
