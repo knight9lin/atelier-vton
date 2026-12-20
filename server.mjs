@@ -19,8 +19,14 @@ const MIME = {
   '.png': 'image/png',
 };
 
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
+};
+
 function sendJson(res, status, obj) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.writeHead(status, { 'Content-Type': 'application/json', ...CORS });
   res.end(JSON.stringify(obj));
 }
 
@@ -39,6 +45,13 @@ const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
   if (urlPath.startsWith('/api/')) {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS);
+      return res.end();
+    }
+    if (req.method === 'GET' && urlPath === '/api/health') {
+      return sendJson(res, 200, { ok: true, mode: API_KEY ? 'live' : 'showcase', upstream: UPSTREAM });
+    }
     if (!API_KEY) {
       return sendJson(res, 503, { error: 'CLOTHSY_API_KEY environment variable not set. Running in Showcase Demo Mode.', code: 'MISSING_SERVER_KEY' });
     }
@@ -59,7 +72,7 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify(body),
         });
         const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.writeHead(up.status, { 'Content-Type': 'application/json', ...CORS });
         return res.end(text);
       }
 
@@ -69,7 +82,7 @@ const server = http.createServer(async (req, res) => {
           headers: { Authorization: `Bearer ${API_KEY}` },
         });
         const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        res.writeHead(up.status, { 'Content-Type': 'application/json', ...CORS });
         return res.end(text);
       }
 
@@ -81,7 +94,7 @@ const server = http.createServer(async (req, res) => {
           body: raw,
         });
         const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        res.writeHead(up.status, { 'Content-Type': 'application/json', ...CORS });
         return res.end(text);
       }
 

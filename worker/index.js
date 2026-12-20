@@ -20,11 +20,13 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/api/health') {
+      return jsonResp({ ok: true, mode: env.CLOTHSY_API_KEY ? 'live' : 'showcase', upstream: UPSTREAM }, 200);
+    }
     if (!env.CLOTHSY_API_KEY) {
       return jsonResp({ error: 'Server CLOTHSY_API_KEY is not configured.', code: 'MISSING_SERVER_KEY' }, 503);
     }
-
-    const url = new URL(request.url);
     const authHeader = { Authorization: `Bearer ${env.CLOTHSY_API_KEY}` };
 
     // 1. POST /api/images -> forwards multipart/raw upload to Clothsy POST /images

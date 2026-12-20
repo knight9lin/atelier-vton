@@ -1,8 +1,9 @@
 # HackTheFashion Global '26 — Devpost Submission Copy (`AtelierVTON`)
 
 - **Hackathon URL**: https://hackthefashion-global-26.devpost.com/
-- **Deadline**: December 31, 2026
-- **Prize Pool**: $5,000 Cash ($2,500 Winner / $2,000 1st Runner-up / $500 2nd Runner-up)
+- **Deadline**: December 31, 2026 (`2027-01-01 06:00 GMT+8` 北京时间)
+- **Prize Pool**: $5,000 Cash ($2,500 Winner / $2,000 1st Runner-up / $500 2nd Runner-up) + Swags
+- **Pre-Check Reminder**: Before requesting the API key, open https://hackthefashion-global-26.devpost.com/rules in your browser (Cloudflare blocked automated fetch) and confirm AI-assisted coding and Mainland China eligibility are permitted.
 - **Project Name**: `AtelierVTON`
 - **Tagline (<= 60 chars)**: `Consent-first Clothsy AI try-on studio & fit advisor.`
 - **Live Demo URL**: `https://knight9lin.github.io/atelier-vton/`
@@ -11,10 +12,12 @@
 
 ---
 
-## Quick Setup Before Submitting (Takes 3 Minutes)
-1. Register on [HackTheFashion Global '26](https://hackthefashion-global-26.devpost.com/) and grab your free **Clothsy AI hackathon API key** (`clothsy_live_...`).
-2. Test live locally: set `$env:CLOTHSY_API_KEY="clothsy_live_..."` and run `node f:\恰大米\usd-100-sprint\hackthefashion-2026-ateliervton\server.mjs` (or deploy `worker/` free on Cloudflare Workers with `wrangler secret put CLOTHSY_API_KEY`).
-3. Record a 90-second demo video showing a real virtual try-on run + split-slider comparison + return-risk CO₂ savings, upload to YouTube (Unlisted), and paste into Devpost!
+## Quick Setup Before Submitting (Takes 5 Minutes)
+1. Open https://hackthefashion-global-26.devpost.com/rules in your own browser to confirm AI & region rules, then register on [HackTheFashion Global '26](https://hackthefashion-global-26.devpost.com/).
+2. Request your **100 free Clothsy AI hackathon try-on credits** via the official form: https://forms.gle/2vWGy3oZnfDJRQwv8
+3. Test live locally: set `$env:CLOTHSY_API_KEY="clothsy_live_..."` and run `node f:\恰大米\usd-100-sprint\hackthefashion-2026-ateliervton\server.mjs` (or deploy `worker/` free on Cloudflare Workers with `wrangler secret put CLOTHSY_API_KEY`).
+4. Record a **1–3 minute** demo video (judges may stop watching at 3:00; public on YouTube [preferred] or Vimeo; no copyrighted background music) explaining Clothsy AI API usage and showing a live virtual try-on + split slider + CO₂/return savings.
+5. Make sure your GitHub repo (`https://github.com/knight9lin/atelier-vton`) stays public with its MIT `LICENSE` file.
 
 ## Devpost Story (Copy-Paste Ready)
 
