@@ -1,0 +1,67 @@
+// Secure Cloudflare Worker Proxy for Clothsy AI API (never exposes Bearer key to browser!)
+// Deploy: wrangler secret put CLOTHSY_API_KEY && wrangler deploy
+const UPSTREAM = 'https://api.clothsyai.fabricvton.com/api/v1';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+function jsonResp(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+    if (!env.CLOTHSY_API_KEY) {
+      return jsonResp({ error: 'Server CLOTHSY_API_KEY is not configured.', code: 'MISSING_SERVER_KEY' }, 503);
+    }
+
+    const url = new URL(request.url);
+    const authHeader = { Authorization: `Bearer ${env.CLOTHSY_API_KEY}` };
+
+    // 1. POST /api/images -> forwards multipart/raw upload to Clothsy POST /images
+    if (request.method === 'POST' && url.pathname === '/api/images') {
+      const contentLength = Number(request.headers.get('content-length') || 0);
+      if (contentLength > 4 * 1024 * 1024) {
+        return jsonResp({ error: 'Image exceeds 4 MB Clothsy limit.', code: 'FILE_TOO_LARGE' }, 413);
+      }
+      const upstream = await fetch(`${UPSTREAM}/images`, {
+        method: 'POST',
+        headers: { ...authHeader, 'Content-Type': request.headers.get('content-type') || 'application/octet-stream' },
+        body: request.body,
+      });
+      return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+    }
+
+    // 2. POST /api/tryons -> enforces explicit consent: true before forwarding
+    if (request.method === 'POST' && url.pathname === '/api/tryons') {
+      const body = await request.json().catch(() => null);
+      if (!body || body.consent !== true) {
+        return jsonResp({ error: 'Explicit adult consent (consent: true) is required.', code: 'CONSENT_REQUIRED' }, 400);
+      }
+      const upstream = await fetch(`${UPSTREAM}/tryons`, {
+        method: 'POST',
+        headers: { ...authHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+    }
+
+    // 3. GET /api/tryons/:id -> polls async try-on status
+    const match = url.pathname.match(/^\/api\/tryons\/([A-Za-z0-9_-]+)$/);
+    if (request.method === 'GET' && match) {
+      const upstream = await fetch(`${UPSTREAM}/tryons/${match[1]}`, { headers: authHeader });
+      return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+    }
+
+    return jsonResp({ error: 'Route not found', code: 'NOT_FOUND' }, 404);
+  },
+};

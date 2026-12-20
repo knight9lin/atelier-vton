@@ -1,0 +1,100 @@
+// Zero-dependency local Node.js server + secure Clothsy AI proxy (set CLOTHSY_API_KEY in env)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 3088);
+const UPSTREAM = 'https://api.clothsyai.fabricvton.com/api/v1';
+const API_KEY = process.env.CLOTHSY_API_KEY || '';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify(obj));
+}
+
+async function readBody(req, limitBytes = 4.5 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const c of req) {
+    total += c.length;
+    if (total > limitBytes) throw new Error('PAYLOAD_TOO_LARGE');
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+
+const server = http.createServer(async (req, res) => {
+  const urlPath = (req.url || '/').split('?')[0];
+
+  if (urlPath.startsWith('/api/')) {
+    if (!API_KEY) {
+      return sendJson(res, 503, { error: 'CLOTHSY_API_KEY environment variable not set. Running in Showcase Demo Mode.', code: 'MISSING_SERVER_KEY' });
+    }
+    try {
+      if (req.method === 'POST' && urlPath === '/api/tryons') {
+        const raw = await readBody(req);
+        const body = JSON.parse(raw.toString('utf8'));
+        if (body.consent !== true) {
+          return sendJson(res, 400, { error: 'Explicit adult consent (consent: true) is required.', code: 'CONSENT_REQUIRED' });
+        }
+        const up = await fetch(`${UPSTREAM}/tryons`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const text = await up.text();
+        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        return res.end(text);
+      }
+
+      const pollMatch = urlPath.match(/^\/api\/tryons\/([A-Za-z0-9_-]+)$/);
+      if (req.method === 'GET' && pollMatch) {
+        const up = await fetch(`${UPSTREAM}/tryons/${pollMatch[1]}`, {
+          headers: { Authorization: `Bearer ${API_KEY}` },
+        });
+        const text = await up.text();
+        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        return res.end(text);
+      }
+
+      if (req.method === 'POST' && urlPath === '/api/images') {
+        const raw = await readBody(req, 4 * 1024 * 1024);
+        const up = await fetch(`${UPSTREAM}/images`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': req.headers['content-type'] || 'application/octet-stream' },
+          body: raw,
+        });
+        const text = await up.text();
+        res.writeHead(up.status, { 'Content-Type': 'application/json' });
+        return res.end(text);
+      }
+
+      return sendJson(res, 404, { error: 'Unknown API route', code: 'NOT_FOUND' });
+    } catch (e) {
+      return sendJson(res, e.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { error: e.message, code: 'PROXY_ERROR' });
+    }
+  }
+
+  const filePath = path.join(__dirname, urlPath === '/' ? 'index.html' : urlPath);
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    res.writeHead(404);
+    return res.end('Not found');
+  }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`AtelierVTON server listening on http://127.0.0.1:${PORT} (Live Clothsy key configured: ${Boolean(API_KEY)})`);
+});

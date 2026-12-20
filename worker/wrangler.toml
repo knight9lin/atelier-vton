@@ -1,0 +1,7 @@
+name = "atelier-vton-clothsy-proxy"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+# Configure secret securely (NEVER commit API keys):
+# wrangler secret put CLOTHSY_API_KEY
+# wrangler deploy

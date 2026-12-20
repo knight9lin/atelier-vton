@@ -1,0 +1,11 @@
+{
+  "name": "atelier-vton",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AtelierVTON — Consent-First Clothsy AI Virtual Try-On & Fit Studio (HackTheFashion Global 2026)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/clothsy.test.mjs"
+  },
+  "license": "MIT"
+}

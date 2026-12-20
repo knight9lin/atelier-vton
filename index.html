@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AtelierVTON — AI Virtual Try-On &amp; Fit Intelligence Studio</title>
+  <meta name="description" content="Consent-first virtual try-on powered by Clothsy AI (FabricVTON), built with a zero-key-exposure serverless proxy, interactive before/after comparison, and return-rate sustainability analytics.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">AV</span>
+        <div>
+          <div class="brand-name">ATELIER VTON</div>
+          <div class="brand-sub">Clothsy AI Virtual Try-On · Fit &amp; Return-Reduction Studio</div>
+        </div>
+      </div>
+      <div class="mode-bar">
+        <span class="pill-ok" id="modePill">Showcase Mode (Zero Key Needed)</span>
+        <span class="pill-sec">Server-Side Proxy · Zero Exposed Keys</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">HackTheFashion Global '26 · Powered by Clothsy AI (FabricVTON)</div>
+        <h1>Try Before You Ship.<br>Cut Fashion Returns With Confidence.</h1>
+        <p class="lead">
+          Online apparel return rates hover around <strong>30–40%</strong> because shoppers cannot see drape or proportion on their own frame.
+          <strong>AtelierVTON</strong> pairs the async <strong>Clothsy AI Try-On API</strong> with strict adult-consent gating, a secure serverless proxy, and an interactive before/after fit studio.
+        </p>
+      </div>
+      <div class="impact-strip">
+        <div class="imp-card"><strong id="impReturn">-14%</strong><span>Return Risk Reduction</span></div>
+        <div class="imp-card"><strong id="impCo2">2.9 kg</strong><span>CO₂ Saved / Order</span></div>
+        <div class="imp-card"><strong id="impSaved">0</strong><span>Wardrobe Looks Saved</span></div>
+      </div>
+    </section>
+
+    <section class="studio-grid">
+      <!-- Left: Shopper Upload + Consent + Proxy Config -->
+      <aside class="panel">
+        <div class="eyebrow">1 · Shopper &amp; Garment Setup</div>
+        <h2 style="margin-bottom:10px;">Configure Virtual Fitting</h2>
+
+        <div class="field-group">
+          <label class="lbl" for="proxyEndpoint">Clothsy Proxy URL (Optional for Live API)</label>
+          <input class="input mono" id="proxyEndpoint" placeholder="http://127.0.0.1:3088 (optional)">
+          <small class="hint">Bearer key stays exclusively inside <code>worker/index.js</code> or <code>server.mjs</code> — never sent to browser code.</small>
+        </div>
+
+        <div class="field-group">
+          <span class="lbl">Shopper Portrait (JPEG/PNG · Max 4 MB)</span>
+          <label class="file-btn" for="personFile">Choose Portrait Image (JPEG / PNG)</label>
+          <input class="sr-only" id="personFile" type="file" accept="image/jpeg,image/png">
+          <div class="file-status" id="personStatus">Using Studio Lookbook Model (or upload your own JPEG/PNG)</div>
+        </div>
+
+        <div class="field-group">
+          <label class="lbl">2 · Select Garment From Capsule Lookbook</label>
+          <div class="garment-grid" id="garmentGrid"></div>
+        </div>
+
+        <div class="consent-box">
+          <label class="consent-row">
+            <input type="checkbox" id="consentCheck">
+            <span>
+              <strong>Mandatory Adult Consent (<code>consent: true</code>):</strong>
+              I confirm the portrait belongs to an adult (18+) who explicitly consents to AI virtual try-on processing under FabricVTON privacy policy.
+            </span>
+          </label>
+        </div>
+
+        <button class="btn btn-dark full" id="runTryOnBtn" type="button" disabled>
+          Run Clothsy AI Virtual Try-On
+        </button>
+
+        <div class="telemetry-box" id="telemetryBox">
+          <div class="tel-head"><span>Clothsy API Job Telemetry</span><span class="mono" id="telStatus">IDLE</span></div>
+          <div class="tel-log mono" id="telLog">Waiting for consent check &amp; garment selection...</div>
+        </div>
+      </aside>
+
+      <!-- Right: Interactive Split Comparison + Fit Intelligence -->
+      <section class="panel stage-panel">
+        <div class="stage-head">
+          <div>
+            <div class="eyebrow">3 · Interactive Fit Comparison Studio</div>
+            <h2 id="activeGarmentTitle">Architectural Wool-Blend Trench</h2>
+          </div>
+          <div class="stage-actions">
+            <button class="btn btn-outline btn-sm" id="saveLookBtn" type="button">Save to Wardrobe</button>
+          </div>
+        </div>
+
+        <div class="compare-frame" id="compareFrame">
+          <div class="layer-before" id="layerBefore"></div>
+          <div class="layer-after" id="layerAfter"></div>
+          <div class="split-divider" id="splitDivider">
+            <span class="split-knob" aria-hidden="true">↔</span>
+          </div>
+          <span class="badge-left">BEFORE · BASE LOOK</span>
+          <span class="badge-right">AFTER · CLOTHSY TRY-ON</span>
+          <div class="compare-caption" id="compareCaption">Before: Studio Base · After: Architectural Wool-Blend Trench</div>
+        </div>
+
+        <div class="slider-row">
+          <span class="mono" style="font-size:12px;">Before</span>
+          <input type="range" id="splitRange" min="5" max="95" value="52" aria-label="Before and after split comparison">
+          <span class="mono" style="font-size:12px;">After</span>
+        </div>
+
+        <div class="fit-grid" id="fitGrid"></div>
+
+        <div class="wardrobe-bar">
+          <div class="eyebrow" style="margin-bottom:6px;">Saved Capsule Wardrobe (<span id="wardrobeCount">0</span>)</div>
+          <div class="wardrobe-list" id="wardrobeList">
+            <span class="hint">Click "Save to Wardrobe" to compare multiple virtual try-on looks side-by-side.</span>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <strong>AtelierVTON</strong> · Built for HackTheFashion Global '26 · Clothsy AI API (<code>POST /images</code> → <code>POST /tryons</code> → <code>GET /tryons/{id}</code>) · Zero client-side API key exposure
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
