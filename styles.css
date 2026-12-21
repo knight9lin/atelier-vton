@@ -59,6 +59,9 @@ body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-
   padding: 9px 12px; font-size: 12.5px; font-weight: 700; color: var(--ink); cursor: pointer;
 }
 .file-btn:hover { border-color: var(--ink); background: var(--gold-soft); }
+.garment-input-row { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: center; margin-bottom: 4px; }
+.file-btn-sm { width: auto; padding: 8px 12px; white-space: nowrap; }
+.stage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 
 .garment-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
@@ -135,6 +138,19 @@ body { background: var(--bg); color: var(--ink); font-family: var(--sans); line-
 
 .footer { text-align: center; padding: 18px 24px 28px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 
+.modal { margin: auto; border: 1px solid var(--border-strong); border-radius: 16px; padding: 22px 24px; max-width: 680px; width: calc(100% - 32px); background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px rgba(0,0,0,0.22); }
+.modal::backdrop { background: rgba(20,20,19,0.52); backdrop-filter: blur(3px); }
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.roi-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.roi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.roi-card { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+.roi-card strong { display: block; font-family: var(--mono); font-size: 20px; color: var(--emerald); }
+.roi-card span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.embed-code { resize: none; font-size: 11.5px; line-height: 1.5; background: #141413; color: #a7f3d0; border-color: #2c2c2a; }
+
+body.embed-mode .topbar, body.embed-mode .hero, body.embed-mode .footer { display: none; }
+body.embed-mode .shell { padding: 12px; }
+
 @media (max-width: 1020px) {
-  .hero, .studio-grid, .fit-grid { grid-template-columns: 1fr; }
+  .hero, .studio-grid, .fit-grid, .roi-grid { grid-template-columns: 1fr; }
 }

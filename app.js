@@ -1,10 +1,12 @@
 import { LOOKBOOK_GARMENTS, validateImageMeta, validateTryOnPayload, buildTryOnPayload, pollTryOnJob } from './engine/clothsyClient.js';
+import { prepareImageForClothsy, computeRetailerRoi } from './engine/imagePrep.js';
 
 const state = {
   selectedGarmentId: LOOKBOOK_GARMENTS[0].id,
   consentChecked: false,
   personFile: null,
   personPreviewUrl: null,
+  garmentFile: null,
   liveResultUrl: null,
   splitPct: 52,
   savedIds: [],
@@ -197,13 +199,20 @@ async function runTryOn() {
       } else {
         throw new Error('Please upload a shopper portrait (JPEG/PNG <= 4MB) when using Live Proxy Mode.');
       }
-      if (!garmentUrlInput) {
-        throw new Error('Please enter a public HTTPS garment image URL when using Live Proxy Mode.');
+
+      let garmentImageId = null;
+      if (state.garmentFile) {
+        logTelemetry('UPLOADING', `POST ${proxyBase}/api/images (${state.garmentFile.name})...`);
+        garmentImageId = await uploadImageToProxy(proxyBase, state.garmentFile);
+        logTelemetry('UPLOADED', `HTTP 201 -> garment.imageId = ${garmentImageId}`);
+      } else if (!garmentUrlInput) {
+        throw new Error('Upload a garment photo or enter a public HTTPS garment image URL for Live Proxy Mode.');
       }
 
       const livePayload = buildTryOnPayload({
         personImageId,
-        garmentUrl: garmentUrlInput,
+        garmentImageId,
+        garmentUrl: garmentImageId ? undefined : garmentUrlInput,
         title: g.name,
         consent: state.consentChecked,
       });
@@ -240,23 +249,67 @@ async function runTryOn() {
   }
 }
 
-$('personFile').addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  const v = validateImageMeta({ type: file.type, sizeBytes: file.size });
+$('personFile').addEventListener('change', async (e) => {
+  const rawFile = e.target.files?.[0];
+  if (!rawFile) return;
   const st = $('personStatus');
+  st.classList.remove('err');
+  st.textContent = 'Checking framing & Clothsy 4 MB budget...';
+  const prep = await prepareImageForClothsy(rawFile);
+  const v = validateImageMeta({ type: prep.file.type, sizeBytes: prep.file.size });
   if (!v.ok) {
     st.textContent = v.error;
     st.classList.add('err');
     state.personFile = null;
     return;
   }
-  st.classList.remove('err');
-  st.textContent = `Ready: ${file.name} (${(file.size / 1024).toFixed(0)} KB · Valid JPEG/PNG <= 4MB)`;
-  state.personFile = file;
+  st.textContent = `Ready: ${prep.file.name} (${(prep.file.size / 1024).toFixed(0)} KB) · ${prep.note}`;
+  state.personFile = prep.file;
   if (state.personPreviewUrl) URL.revokeObjectURL(state.personPreviewUrl);
-  state.personPreviewUrl = URL.createObjectURL(file);
+  state.personPreviewUrl = URL.createObjectURL(prep.file);
   renderStudio();
+});
+
+$('garmentFile')?.addEventListener('change', async (e) => {
+  const rawFile = e.target.files?.[0];
+  if (!rawFile) return;
+  const st = $('garmentStatus');
+  st.classList.remove('err');
+  const prep = await prepareImageForClothsy(rawFile);
+  const v = validateImageMeta({ type: prep.file.type, sizeBytes: prep.file.size });
+  if (!v.ok) {
+    st.textContent = v.error;
+    st.classList.add('err');
+    state.garmentFile = null;
+    return;
+  }
+  state.garmentFile = prep.file;
+  st.textContent = `Garment file ready: ${prep.file.name} (${(prep.file.size / 1024).toFixed(0)} KB)`;
+});
+
+function renderEmbedModal() {
+  const orders = Number($('roiOrders').value) || 500;
+  const aov = Number($('roiAov').value) || 140;
+  const roi = computeRetailerRoi({ monthlyOrders: orders, avgOrderUsd: aov });
+  $('roiGrid').innerHTML = `
+    <div class="roi-card"><strong>${roi.avoidedReturnsMonthly}/mo</strong><span>Returns Avoided</span></div>
+    <div class="roi-card"><strong>$${roi.annualImpactUsd.toLocaleString()}</strong><span>Est. Annual Savings</span></div>
+    <div class="roi-card"><strong>${roi.annualCo2SavedKg.toLocaleString()} kg</strong><span>Annual CO₂ Avoided</span></div>
+  `;
+  const proxyBase = $('proxyEndpoint').value.trim() || 'https://your-atelier-proxy.workers.dev';
+  $('embedCodeBox').value = `<iframe\n  src="https://knight9lin.github.io/atelier-vton/?embed=1&proxy=${encodeURIComponent(proxyBase)}"\n  title="AtelierVTON Virtual Fitting Room"\n  style="width:100%;height:780px;border:1px solid #e1dbd0;border-radius:16px;"\n  loading="lazy"\n></iframe>`;
+}
+
+$('embedModalBtn')?.addEventListener('click', () => { renderEmbedModal(); $('embedModal').showModal(); });
+$('closeEmbedBtn')?.addEventListener('click', () => $('embedModal').close());
+$('roiOrders')?.addEventListener('input', renderEmbedModal);
+$('roiAov')?.addEventListener('input', renderEmbedModal);
+$('copyEmbedBtn')?.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('embedCodeBox').value);
+    $('copyEmbedBtn').textContent = 'Copied ✓';
+    setTimeout(() => { $('copyEmbedBtn').textContent = 'Copy Embed Snippet'; }, 1500);
+  } catch {}
 });
 
 $('consentCheck').addEventListener('change', (e) => {
@@ -274,8 +327,14 @@ $('saveLookBtn').addEventListener('click', () => {
   }
 });
 
-// Support ?consent=1&garment=emerald-slip for showcase captures
+// Support ?consent=1&garment=emerald-slip&embed=1&proxy=...
 const params = new URLSearchParams(window.location.search);
+if (params.get('embed') === '1') {
+  document.body.classList.add('embed-mode');
+}
+if (params.has('proxy')) {
+  $('proxyEndpoint').value = params.get('proxy');
+}
 if (params.has('garment') && LOOKBOOK_GARMENTS.some(g => g.id === params.get('garment'))) {
   state.selectedGarmentId = params.get('garment');
 }

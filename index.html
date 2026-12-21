@@ -61,8 +61,13 @@
         </div>
 
         <div class="field-group">
-          <label class="lbl" for="garmentUrlInput">2 · Garment Selection (Capsule or Live HTTPS URL)</label>
-          <input class="input mono" id="garmentUrlInput" placeholder="Live garment image HTTPS URL (optional)" style="margin-bottom:8px;">
+          <label class="lbl" for="garmentUrlInput">2 · Garment Selection (Capsule, Upload, or HTTPS URL)</label>
+          <div class="garment-input-row">
+            <input class="input mono" id="garmentUrlInput" placeholder="Garment HTTPS URL (optional)">
+            <label class="file-btn file-btn-sm" for="garmentFile">Upload</label>
+            <input class="sr-only" id="garmentFile" type="file" accept="image/jpeg,image/png,image/webp">
+          </div>
+          <div class="file-status" id="garmentStatus" style="margin-bottom:8px;"></div>
           <div class="garment-grid" id="garmentGrid"></div>
         </div>
 
@@ -94,6 +99,7 @@
             <h2 id="activeGarmentTitle">Architectural Wool-Blend Trench</h2>
           </div>
           <div class="stage-actions">
+            <button class="btn btn-outline btn-sm" id="embedModalBtn" type="button">Retailer Embed &amp; ROI</button>
             <button class="btn btn-outline btn-sm" id="saveLookBtn" type="button">Save to Wardrobe</button>
           </div>
         </div>
@@ -130,6 +136,32 @@
   <footer class="footer">
     <strong>AtelierVTON</strong> · Built for HackTheFashion Global '26 · Clothsy AI API (<code>POST /images</code> → <code>POST /tryons</code> → <code>GET /tryons/{id}</code>) · Zero client-side API key exposure
   </footer>
+
+  <dialog class="modal" id="embedModal">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow">Boutique Retailer Widget &amp; Sustainability ROI</div>
+        <h2 style="font-family:var(--serif);font-size:22px;">Embed AtelierVTON on Any Storefront</h2>
+      </div>
+      <button class="btn btn-outline btn-sm" id="closeEmbedBtn" type="button">Close</button>
+    </div>
+    <div class="roi-controls">
+      <div>
+        <label class="lbl" for="roiOrders">Monthly Apparel Orders</label>
+        <input class="input mono" id="roiOrders" type="number" min="50" max="50000" step="50" value="500">
+      </div>
+      <div>
+        <label class="lbl" for="roiAov">Average Order Value (USD)</label>
+        <input class="input mono" id="roiAov" type="number" min="20" max="2000" step="10" value="140">
+      </div>
+    </div>
+    <div class="roi-grid" id="roiGrid"></div>
+    <div class="field-group" style="margin-top:14px;">
+      <label class="lbl" for="embedCodeBox">Drop-In Shopify / WooCommerce Embed Snippet (Zero Exposed Keys)</label>
+      <textarea class="input mono embed-code" id="embedCodeBox" rows="4" readonly></textarea>
+      <button class="btn btn-dark btn-sm" id="copyEmbedBtn" type="button" style="margin-top:8px;">Copy Embed Snippet</button>
+    </div>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

@@ -1,6 +1,9 @@
 // Secure Cloudflare Worker Proxy for Clothsy AI API (never exposes Bearer key to browser!)
 // Deploy: wrangler secret put CLOTHSY_API_KEY && wrangler deploy
+import { createCreditGuard } from '../engine/rateLimit.js';
+
 const UPSTREAM = 'https://api.clothsyai.fabricvton.com/api/v1';
+const creditGuard = createCreditGuard({ maxPerIpPerHour: 6, dailyBudget: 35 });
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -8,10 +11,10 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
 };
 
-function jsonResp(data, status = 200) {
+function jsonResp(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, ...extraHeaders },
   });
 }
 
@@ -22,7 +25,7 @@ export default {
     }
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/api/health') {
-      return jsonResp({ ok: true, mode: env.CLOTHSY_API_KEY ? 'live' : 'showcase', upstream: UPSTREAM }, 200);
+      return jsonResp({ ok: true, mode: env.CLOTHSY_API_KEY ? 'live' : 'showcase', upstream: UPSTREAM, budget: creditGuard.status() }, 200);
     }
     if (!env.CLOTHSY_API_KEY) {
       return jsonResp({ error: 'Server CLOTHSY_API_KEY is not configured.', code: 'MISSING_SERVER_KEY' }, 503);
@@ -55,13 +58,21 @@ export default {
       if (!body.garment?.imageId && !body.garment?.url) {
         return jsonResp({ error: 'garment.imageId or garment.url is required.', code: 'MISSING_GARMENT_IMAGE' }, 400);
       }
+      const visitorIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'visitor';
+      const gate = creditGuard.checkAndConsume(visitorIp);
+      if (!gate.ok) {
+        return jsonResp({ error: gate.error, code: gate.code, budget: creditGuard.status() }, 429);
+      }
       const idemKey = request.headers.get('idempotency-key') || crypto.randomUUID();
       const upstream = await fetch(`${UPSTREAM}/tryons`, {
         method: 'POST',
         headers: { ...authHeader, 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
         body: JSON.stringify(body),
       });
-      return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } });
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { 'Content-Type': 'application/json', 'X-RateLimit-Remaining': String(gate.remainingIp), ...CORS_HEADERS },
+      });
     }
 
     // 3. GET /api/tryons/:id -> polls async try-on status

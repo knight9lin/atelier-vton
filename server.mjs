@@ -4,11 +4,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCreditGuard } from './engine/rateLimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3088);
 const UPSTREAM = 'https://api.clothsyai.fabricvton.com/api/v1';
 const API_KEY = process.env.CLOTHSY_API_KEY || '';
+const creditGuard = createCreditGuard({
+  maxPerIpPerHour: Number(process.env.MAX_PER_IP_HOUR || 10),
+  dailyBudget: Number(process.env.DAILY_CREDIT_CAP || 40),
+});
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -50,7 +55,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && urlPath === '/api/health') {
-      return sendJson(res, 200, { ok: true, mode: API_KEY ? 'live' : 'showcase', upstream: UPSTREAM });
+      return sendJson(res, 200, { ok: true, mode: API_KEY ? 'live' : 'showcase', upstream: UPSTREAM, budget: creditGuard.status() });
     }
     if (!API_KEY) {
       return sendJson(res, 503, { error: 'CLOTHSY_API_KEY environment variable not set. Running in Showcase Demo Mode.', code: 'MISSING_SERVER_KEY' });
@@ -65,6 +70,11 @@ const server = http.createServer(async (req, res) => {
         if ((!body.person?.imageId && !body.person?.url) || (!body.garment?.imageId && !body.garment?.url)) {
           return sendJson(res, 400, { error: 'Both person and garment imageId/url fields are required.', code: 'INVALID_PAYLOAD' });
         }
+        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0].trim();
+        const gate = creditGuard.checkAndConsume(ip);
+        if (!gate.ok) {
+          return sendJson(res, 429, { error: gate.error, code: gate.code, budget: creditGuard.status() });
+        }
         const idemKey = req.headers['idempotency-key'] || crypto.randomUUID();
         const up = await fetch(`${UPSTREAM}/tryons`, {
           method: 'POST',
@@ -72,7 +82,7 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify(body),
         });
         const text = await up.text();
-        res.writeHead(up.status, { 'Content-Type': 'application/json', ...CORS });
+        res.writeHead(up.status, { 'Content-Type': 'application/json', 'X-RateLimit-Remaining': String(gate.remainingIp), ...CORS });
         return res.end(text);
       }
 
